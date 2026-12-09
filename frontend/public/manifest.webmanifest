@@ -1,0 +1,40 @@
+{
+  "name": "Rust+ Companion — Тактический центр",
+  "short_name": "Rust+ Hub",
+  "description": "Компаньон для игры Rust: карта и события, чат и таймеры, Smart Home и рейд-алерты, торговые автоматы и калькуляторы.",
+  "lang": "ru",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#12080b",
+  "theme_color": "#9f1239",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Карта и события",
+      "url": "/?tab=map"
+    },
+    {
+      "name": "Smart Home",
+      "url": "/?tab=devices"
+    },
+    {
+      "name": "Калькуляторы",
+      "url": "/?tab=calc"
+    }
+  ]
+}

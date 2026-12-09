@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru" data-theme="burgundy">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b0c11" id="meta-theme-color" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Rust+ Companion" />
+    <meta name="description" content="Компаньон для Rust: карта событий, синхронизация чата Rust и Discord, Smart Alarms, автоматы и калькуляторы." />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <title>Rust+ Companion — Тактический центр</title>
+    <style>
+      /* Гарантия отсутствия белого экрана ещё до загрузки внешнего CSS/JS */
+      html, body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background-color: #12080b;
+        color: #faf1f3;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      }
+      .boot-shell {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+      .boot-card {
+        max-width: 520px;
+        width: 100%;
+        background: #241017;
+        border: 1px solid #4e2130;
+        border-radius: 16px;
+        padding: 22px;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+      }
+      .boot-spinner {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 3px solid #4e2130;
+        border-top-color: #e11d48;
+        animation: bootspin 0.8s linear infinite;
+      }
+      @keyframes bootspin {
+        to { transform: rotate(360deg); }
+      }
+      .boot-btn {
+        cursor: pointer;
+        background: #be183c;
+        color: #fff;
+        border: 1px solid #e11d48;
+        border-radius: 10px;
+        padding: 9px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        margin-right: 8px;
+        margin-top: 10px;
+        text-decoration: none;
+        display: inline-block;
+      }
+      .boot-btn.sec {
+        background: #331620;
+        border-color: #4e2130;
+      }
+      .boot-pre {
+        background: #14070a;
+        border: 1px solid #4e2130;
+        border-radius: 10px;
+        padding: 10px;
+        font-size: 12px;
+        color: #fda4af;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        margin-top: 10px;
+      }
+    </style>
+    <script>
+      window.__RUST_APP_MOUNTED__ = false;
+      window.__RUST_BOOT_ERRORS__ = [];
+
+      function __reportClientError(payload) {
+        try {
+          window.__RUST_BOOT_ERRORS__.push(payload);
+          fetch('/api/logs/client', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }).catch(function () {});
+        } catch (_) {}
+      }
+
+      window.addEventListener(
+        'error',
+        function (ev) {
+          var target = ev && ev.target;
+          if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+            var assetUrl = target.src || target.href || 'unknown-asset';
+            __reportClientError({
+              source: 'asset-loader',
+              message: 'Не удалось загрузить файл бандла: ' + assetUrl,
+              url: location.href,
+            });
+            __showBootRecovery('Не удалось загрузить модуль сборки: ' + assetUrl + '\nВозможно, сервер перезапускается или устарел кэш Service Worker.');
+            return;
+          }
+          __reportClientError({
+            source: 'window.onerror',
+            message: (ev && ev.message) || 'Uncaught script error',
+            url: (ev && ev.filename) || location.href,
+            line: ev && ev.lineno,
+            col: ev && ev.colno,
+            stack: ev && ev.error && ev.error.stack,
+          });
+        },
+        true
+      );
+
+      window.addEventListener('unhandledrejection', function (ev) {
+        var r = ev && ev.reason;
+        __reportClientError({
+          source: 'unhandledrejection',
+          message: (r && (r.message || String(r))) || 'Unhandled Promise rejection',
+          stack: r && r.stack,
+          url: location.href,
+        });
+      });
+
+      window.__resetSwAndReload = async function () {
+        try {
+          if ('serviceWorker' in navigator) {
+            var regs = await navigator.serviceWorker.getRegistrations();
+            for (var i = 0; i < regs.length; i++) await regs[i].unregister();
+          }
+          if ('caches' in window) {
+            var keys = await caches.keys();
+            for (var j = 0; j < keys.length; j++) await caches.delete(keys[j]);
+          }
+        } catch (_) {}
+        location.href = '/?reset=' + Date.now();
+      };
+
+      function __showBootRecovery(reasonText) {
+        if (window.__RUST_APP_MOUNTED__) return;
+        var root = document.getElementById('root');
+        if (!root) return;
+        var errs = window.__RUST_BOOT_ERRORS__
+          .map(function (e) { return e.message; })
+          .join('\n');
+        var detail = reasonText || errs || 'Интерфейс не ответил вовремя. Проверьте, что локальный сервер запущен.';
+        root.innerHTML =
+          '<div class="boot-shell"><div class="boot-card">' +
+          '<div style="font-size:17px;font-weight:800;margin-bottom:6px;">⚠️ Защита от белого экрана — сбой загрузки UI</div>' +
+          '<div style="font-size:13px;color:#ba99a3;">Приложение перехватило ошибку инициализации бандла и сохранило отчёт в лог.</div>' +
+          '<pre class="boot-pre">' + detail.replace(/[&<>]/g, '') + '</pre>' +
+          '<div>' +
+          '<button class="boot-btn" onclick="window.__resetSwAndReload()">🔄 Сбросить Service Worker / кэш и перезагрузить</button>' +
+          '<a class="boot-btn sec" href="/fallback">Открыть Fallback-диагностику</a>' +
+          '</div></div></div>';
+      }
+
+      setTimeout(function () {
+        if (!window.__RUST_APP_MOUNTED__) {
+          fetch('/api/bundle-status')
+            .then(function (r) { return r.json(); })
+            .then(function (b) {
+              if (!b.ready) {
+                location.href = '/fallback';
+              } else {
+                __showBootRecovery(
+                  window.__RUST_BOOT_ERRORS__.length
+                    ? ''
+                    : 'Бандл на сервере готов, но скрипт не смонтировался (возможно, закэширована старая версия в браузере).'
+                );
+              }
+            })
+            .catch(function () {
+              __showBootRecovery('Локальный backend-сервер недоступен (ERR_CONNECTION_REFUSED). Убедитесь, что запущен start-demo.bat.');
+            });
+        }
+      }, 5500);
+    </script>
+  </head>
+  <body class="bg-base text-ink antialiased selection:bg-accent/30 selection:text-ink">
+    <div id="root">
+      <div class="boot-shell">
+        <div class="boot-card" style="display:flex;align-items:center;gap:14px;">
+          <div class="boot-spinner"></div>
+          <div>
+            <div style="font-size:14px;font-weight:700;">Загрузка Rust+ Companion…</div>
+            <div style="font-size:12px;color:#ba99a3;">Проверка бандла и подключение к локальному серверу</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
