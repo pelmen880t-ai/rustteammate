@@ -23,7 +23,7 @@ function generateToken(payload) {
         .createHmac('sha256', SECRET)
         .update(data)
         .digest('base64url');
-    return ${data}.${signature};
+    return `${data}.${signature}`;
 }
 
 // Проверка токена
