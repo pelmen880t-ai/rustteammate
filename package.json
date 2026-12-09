@@ -9,5 +9,8 @@
     "start": "node index.js",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10"
   }
 }
