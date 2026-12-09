@@ -39,7 +39,7 @@ let activePort = PREFERRED_PORT;
 
 const ROOT = path.join(__dirname, '..');
 const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || './data');
-const DIST = path.resolve(ROOT, '..', 'frontend', 'dist');
+const DIST = path.resolve(ROOT, 'frontend', 'dist');
 const MASK = '••••••••';
 
 const logger = new Logger(DATA_DIR);
