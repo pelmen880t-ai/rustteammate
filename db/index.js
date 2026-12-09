@@ -1,0 +1,1 @@
+const mongoose = require('mongoose'); const dbURI = process.env.MONGO_URI || 'mongodb://localhost:27017/rust_companion'; mongoose.connect(dbURI); const db = mongoose.connection; db.on('error', console.error.bind(console, 'Ошибка подключения:')); db.once('open', () => { console.log('База данных подключена'); }); module.exports = mongoose;
