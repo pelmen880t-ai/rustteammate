@@ -1,17 +1,39 @@
 /**
- * REST API клиент (с поддержкой HttpOnly сессионных cookies и резервного JWT-токена)
- * и вспомогательные утилиты для Web Push и форматирования.
+ * REST API клиент (сессия хранится в 30-дневной серверной HttpOnly cookie + SQLite,
+ * с in-memory Bearer-резервом для встраиваемых WebView вроде Telegram Mini App на iOS — без localStorage).
  */
 
-const TOKEN_STORAGE = 'rust_companion_jwt';
+let memorySessionToken = '';
+
+/**
+ * Извлекает токен сессии из hash-фрагмента (#rc_session=...) после редиректа Steam OpenID
+ * (используется как резерв для строгих WebView Telegram Mini App, где сторонние cookie ограничены ITP)
+ * и сразу очищает URL.
+ */
+export function captureSessionFromUrlHash() {
+  if (typeof window === 'undefined' || !window.location.hash) return '';
+  const rawHash = window.location.hash.replace(/^#/, '');
+  const params = new URLSearchParams(rawHash);
+  const tok = params.get('rc_session');
+  if (tok) {
+    memorySessionToken = tok;
+    params.delete('rc_session');
+    const nextHash = params.toString() ? `#${params.toString()}` : '';
+    window.history.replaceState(
+      {},
+      '',
+      window.location.pathname + window.location.search + nextHash
+    );
+  }
+  return memorySessionToken;
+}
 
 export function getSessionToken() {
-  return localStorage.getItem(TOKEN_STORAGE) || '';
+  return memorySessionToken;
 }
 
 export function setSessionToken(token) {
-  if (token) localStorage.setItem(TOKEN_STORAGE, token);
-  else localStorage.removeItem(TOKEN_STORAGE);
+  memorySessionToken = token ? String(token) : '';
 }
 
 export async function api(path, { method = 'GET', body } = {}) {
@@ -22,7 +44,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(`/api${path}`, {
     method,
     headers,
-    credentials: 'include', // обязательно для отправки и приёма 30-дневной HttpOnly cookie
+    credentials: 'include', // отправляет и принимает 30-дневную HttpOnly cookie (SameSite=None; Secure на HTTPS)
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
@@ -97,23 +119,10 @@ export function formatDuration(ms) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export function formatSeconds(sec) {
-  if (!sec || sec <= 0) return '0 сек';
-  const total = Math.ceil(sec);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  const parts = [];
-  if (h > 0) parts.push(`${h} ч`);
-  if (m > 0) parts.push(`${m} мин`);
-  if (s > 0 && h === 0) parts.push(`${s} сек`);
-  return parts.join(' ');
-}
-
-export function formatGameClock(timeFloat) {
-  if (typeof timeFloat !== 'number') return '--:--';
-  const h = Math.floor(timeFloat) % 24;
-  const m = Math.floor((timeFloat - Math.floor(timeFloat)) * 60);
+export function formatGameClock(t) {
+  if (typeof t !== 'number') return '—:—';
+  const h = Math.floor(t);
+  const m = Math.floor((t - h) * 60);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
@@ -121,25 +130,37 @@ export function formatNum(n) {
   return Number(n || 0).toLocaleString('ru-RU');
 }
 
-export function formatWipeAgo(wipeTimeMs) {
-  if (!wipeTimeMs) return 'Неизвестно';
-  const diffMs = Math.max(0, Date.now() - Number(wipeTimeMs));
+export function formatSeconds(totalSeconds) {
+  const sec = Math.max(0, Math.round(Number(totalSeconds) || 0));
+  if (sec < 60) return `${sec} сек`;
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) {
+    return `${h} ч ${m} мин${s ? ` ${s} сек` : ''}`;
+  }
+  return `${m} мин${s ? ` ${s} сек` : ''}`;
+}
+
+export function formatWipeAgo(wipeTs) {
+  if (!wipeTs) return '—';
+  const diffMs = Math.max(0, Date.now() - Number(wipeTs));
   const mins = Math.floor(diffMs / 60_000);
-  if (mins < 1) return 'только что';
-  if (mins < 60) return `${mins} мин. назад`;
+  if (mins < 2) return 'Только что!';
+  if (mins < 60) return `${mins} мин назад`;
   const hours = Math.floor(mins / 60);
   const remMins = mins % 60;
   if (hours < 24) {
-    return remMins > 0 ? `${hours} ч. ${remMins} мин. назад` : `${hours} ч. назад`;
+    return remMins > 0 ? `${hours} ч ${remMins} мин назад` : `${hours} ч назад`;
   }
   const days = Math.floor(hours / 24);
   const remHours = hours % 24;
-  return remHours > 0 ? `${days} дн. ${remHours} ч. назад` : `${days} дн. назад`;
+  return remHours > 0 ? `${days} дн ${remHours} ч назад` : `${days} дн назад`;
 }
 
-export function formatWipeDate(wipeTimeMs) {
-  if (!wipeTimeMs) return '';
-  return new Date(Number(wipeTimeMs)).toLocaleString('ru-RU', {
+export function formatWipeDate(wipeTs) {
+  if (!wipeTs) return '';
+  return new Date(Number(wipeTs)).toLocaleString('ru-RU', {
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',

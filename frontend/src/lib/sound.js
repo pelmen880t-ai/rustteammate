@@ -1,11 +1,11 @@
 /**
  * Синтезатор тактических звуков и аварийной сирены рейда на Web Audio API.
- * Не требует внешних аудиофайлов, работает офлайн и на мобильных устройствах.
+ * Настройка звука синхронизируется с профилем пользователя в SQLite (без зависимости от localStorage).
  */
 
 let audioCtx = null;
 let sirenTimer = null;
-let soundEnabled = localStorage.getItem('rust_companion_sound') !== 'off';
+let soundEnabled = true;
 
 function getCtx() {
   if (!audioCtx) {
@@ -23,8 +23,7 @@ export function isSoundEnabled() {
 }
 
 export function setSoundEnabled(val) {
-  soundEnabled = !!val;
-  localStorage.setItem('rust_companion_sound', soundEnabled ? 'on' : 'off');
+  soundEnabled = Boolean(val);
   if (!soundEnabled) stopAlarmSiren();
 }
 

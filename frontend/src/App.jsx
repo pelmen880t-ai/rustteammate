@@ -23,6 +23,7 @@ import {
 
 import {
   api,
+  captureSessionFromUrlHash,
   formatGameClock,
   formatWipeAgo,
   getSessionToken,
@@ -123,11 +124,19 @@ export default function App() {
   }, []);
 
   const applyAuthenticatedProfile = useCallback(
-    ({ user, profileData }) => {
+    ({ user, profileData, settings: initialSettings }) => {
       setCurrentUser(user || null);
+      if (initialSettings) {
+        setSettings(initialSettings);
+      }
       if (profileData) {
         if (Array.isArray(profileData.favorites)) {
           setUserFavorites(profileData.favorites);
+        }
+        if (profileData.soundEnabled !== undefined) {
+          const snd = Boolean(profileData.soundEnabled);
+          setSoundOn(snd);
+          setSoundEnabled(snd);
         }
         hydrateUserTheme?.({
           theme: profileData.theme,
@@ -138,9 +147,10 @@ export default function App() {
     [hydrateUserTheme]
   );
 
-  // Автоматическая проверка 30-дневной сессии при каждом открытии или обновлении страницы
+  // Автоматическая проверка 30-дневной серверной сессии (HttpOnly cookie + резерв для Telegram Mini App WebView)
   useEffect(() => {
     let cancelled = false;
+    captureSessionFromUrlHash();
     api('/auth/me')
       .then((res) => {
         if (cancelled) return;
@@ -238,7 +248,19 @@ export default function App() {
       }
     });
 
-    socket.on('settings', (s) => setSettings(s));
+    socket.on('settings', (s) => {
+      setSettings(s);
+      if (s && s.theme) {
+        hydrateUserTheme?.({ theme: s.theme, customTheme: s.customTheme });
+      }
+      if (s && s.soundEnabled !== undefined) {
+        setSoundOn(Boolean(s.soundEnabled));
+        setSoundEnabled(Boolean(s.soundEnabled));
+      }
+    });
+    socket.on('favorites', (favs) => {
+      if (Array.isArray(favs)) setUserFavorites(favs);
+    });
     socket.on('status', (p) =>
       setState((prev) => ({
         ...prev,
@@ -333,6 +355,7 @@ export default function App() {
     const next = !soundOn;
     setSoundOn(next);
     setSoundEnabled(next);
+    api('/user/profile', { method: 'PUT', body: { soundEnabled: next } }).catch(() => {});
   };
 
   const ackAlarm = async () => {

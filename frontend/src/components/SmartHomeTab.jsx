@@ -144,7 +144,17 @@ export default function SmartHomeTab({ state, settings, notify, onNavigateSettin
 
   const triggerTestRaid = async () => {
     try {
-      await api('/alarm/test', { method: 'POST' });
+      const res = await api('/alarm/test', { method: 'POST' });
+      const tg = res?.delivery?.telegram;
+      if (tg && !tg.ok && !tg.skipped && tg.error) {
+        notify?.(`Сирена запущена, но Telegram вернул ошибку: ${tg.error}`, 'error');
+      } else if (tg && tg.skipped && tg.reason) {
+        notify?.(`Сирена запущена (${tg.reason})`, 'warn');
+      } else if (tg && tg.ok) {
+        notify?.('Тест рейд-тревоги запущен и доставлен в Telegram!', 'ok');
+      } else {
+        notify?.('Тест рейд-тревоги запущен', 'ok');
+      }
     } catch (e) {
       notify?.(e.message, 'error');
     }

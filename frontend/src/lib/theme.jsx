@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Sun, Moon, Palette, RotateCcw, Check } from 'lucide-react';
+import { api } from './api';
 
 export const THEME_PRESETS = [
   {
@@ -53,7 +54,7 @@ export const THEME_PRESETS = [
 ];
 
 const DEFAULT_CUSTOM = {
-  baseMode: 'dark', // 'dark' | 'light'
+  baseMode: 'dark',
   accent: '#be183c',
   bgBase: '#14080c',
   bgCard: '#261018',
@@ -90,7 +91,6 @@ function applyCustomVars(el, cfg) {
   const ink = isLight ? [26, 16, 20] : [248, 241, 243];
   const muted = isLight ? [105, 88, 94] : [182, 155, 164];
   const accentStrong = mixRgb(accent, white, 0.14);
-  // Контрастный текст на акценте
   const lum = (0.299 * accent[0] + 0.587 * accent[1] + 0.114 * accent[2]) / 255;
   const accentFg = lum > 0.65 ? [20, 12, 15] : [255, 255, 255];
 
@@ -129,49 +129,37 @@ function clearCustomVars(el) {
 const ThemeContext = createContext(null);
 
 export function ThemeProvider({ children }) {
-  const [theme, setThemeState] = useState(() => localStorage.getItem('rust_companion_theme') || 'burgundy');
-  const [lastDarkTheme, setLastDarkTheme] = useState(
-    () => localStorage.getItem('rust_companion_last_dark') || 'burgundy'
-  );
-  const [customTheme, setCustomThemeState] = useState(() => {
-    try {
-      const raw = localStorage.getItem('rust_companion_custom_theme');
-      return raw ? { ...DEFAULT_CUSTOM, ...JSON.parse(raw) } : DEFAULT_CUSTOM;
-    } catch {
-      return DEFAULT_CUSTOM;
-    }
-  });
+  const [theme, setThemeState] = useState('burgundy');
+  const [lastDarkTheme, setLastDarkTheme] = useState('burgundy');
+  const [customTheme, setCustomThemeState] = useState(DEFAULT_CUSTOM);
+  const [themeSaveStatus, setThemeSaveStatus] = useState(null);
 
   const isLight =
     theme === 'light' || (theme === 'custom' && customTheme.baseMode === 'light');
 
-  const syncThemeToAccount = (patch) => {
-    fetch('/api/user/profile', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(patch),
-    }).catch(() => {});
-  };
+  const syncThemeToAccount = useCallback(async (patch) => {
+    try {
+      await api('/user/profile', { method: 'PUT', body: patch });
+      setThemeSaveStatus({ ok: true, time: new Date().toLocaleTimeString('ru-RU') });
+    } catch {
+      // На экране до входа запрос просто пропускается
+    }
+  }, []);
 
-  const hydrateUserTheme = ({ theme: userTheme, customTheme: userCustom } = {}) => {
+  const hydrateUserTheme = useCallback(({ theme: userTheme, customTheme: userCustom } = {}) => {
     if (userTheme && THEME_PRESETS.some((p) => p.id === userTheme)) {
       setThemeState(userTheme);
-      localStorage.setItem('rust_companion_theme', userTheme);
+      if (userTheme !== 'light') setLastDarkTheme(userTheme);
     }
     if (userCustom && typeof userCustom === 'object') {
-      const merged = { ...DEFAULT_CUSTOM, ...userCustom };
-      setCustomThemeState(merged);
-      localStorage.setItem('rust_companion_custom_theme', JSON.stringify(merged));
+      setCustomThemeState({ ...DEFAULT_CUSTOM, ...userCustom });
     }
-  };
+  }, []);
 
   const setTheme = (next) => {
     setThemeState(next);
-    localStorage.setItem('rust_companion_theme', next);
     if (next !== 'light' && !(next === 'custom' && customTheme.baseMode === 'light')) {
       setLastDarkTheme(next);
-      localStorage.setItem('rust_companion_last_dark', next);
     }
     syncThemeToAccount({ theme: next });
   };
@@ -187,7 +175,6 @@ export function ThemeProvider({ children }) {
   const updateCustomTheme = (patch) => {
     setCustomThemeState((prev) => {
       const next = { ...prev, ...patch };
-      localStorage.setItem('rust_companion_custom_theme', JSON.stringify(next));
       syncThemeToAccount({ theme: 'custom', customTheme: next });
       return next;
     });
@@ -196,7 +183,7 @@ export function ThemeProvider({ children }) {
 
   const resetCustomTheme = () => {
     setCustomThemeState(DEFAULT_CUSTOM);
-    localStorage.setItem('rust_companion_custom_theme', JSON.stringify(DEFAULT_CUSTOM));
+    syncThemeToAccount({ customTheme: DEFAULT_CUSTOM });
   };
 
   useEffect(() => {
@@ -226,6 +213,7 @@ export function ThemeProvider({ children }) {
         updateCustomTheme,
         resetCustomTheme,
         hydrateUserTheme,
+        themeSaveStatus,
       }}
     >
       {children}
@@ -237,9 +225,18 @@ export function useTheme() {
   return useContext(ThemeContext);
 }
 
-/** Панель выбора темы и кастомизации палитры */
+/** Панель выбора темы и кастомизации палитры (синхронизируется в SQLite) */
 export function ThemeSelectorPanel({ compact = false }) {
-  const { theme, setTheme, isLight, toggleLightDark, customTheme, updateCustomTheme, resetCustomTheme } = useTheme();
+  const {
+    theme,
+    setTheme,
+    isLight,
+    toggleLightDark,
+    customTheme,
+    updateCustomTheme,
+    resetCustomTheme,
+    themeSaveStatus,
+  } = useTheme();
 
   return (
     <div className="space-y-4">
@@ -248,10 +245,15 @@ export function ThemeSelectorPanel({ compact = false }) {
           <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
             <Palette className="w-4 h-4 text-accent" />
             Тема оформления
+            {themeSaveStatus?.ok && (
+              <span className="text-[11px] font-normal text-emerald-400">
+                ✓ Сохранено ({themeSaveStatus.time})
+              </span>
+            )}
           </h3>
           {!compact && (
             <p className="text-xs text-muted mt-0.5">
-              Базовая бордовая палитра (Бургунди), светлая тема и пользовательские цвета
+              Сохраняется в SQLite за вашим Steam-аккаунтом и синхронизируется на всех устройствах
             </p>
           )}
         </div>
@@ -301,7 +303,6 @@ export function ThemeSelectorPanel({ compact = false }) {
         })}
       </div>
 
-      {/* Редактор кастомной темы */}
       <div className="p-3 rounded-xl bg-elevated/60 border border-line space-y-3">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-ink">Конструктор своей темы</span>

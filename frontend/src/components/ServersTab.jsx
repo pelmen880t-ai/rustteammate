@@ -22,8 +22,6 @@ import {
 } from 'lucide-react';
 import { api, formatWipeAgo, formatWipeDate } from '../lib/api';
 
-const FAV_KEY = 'rust_companion_steam_favs';
-
 export default function ServersTab({
   state,
   userFavorites = [],
@@ -55,14 +53,9 @@ export default function ServersTab({
   const [rustMapsKeyInput, setRustMapsKeyInput] = useState('');
   const [savingKeys, setSavingKeys] = useState(false);
 
-  const [favorites, setFavorites] = useState(() => {
-    if (Array.isArray(userFavorites) && userFavorites.length > 0) return userFavorites;
-    try {
-      return JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [favorites, setFavorites] = useState(() =>
+    Array.isArray(userFavorites) ? userFavorites : []
+  );
 
   useEffect(() => {
     if (Array.isArray(userFavorites)) {
@@ -155,7 +148,6 @@ export default function ServersTab({
     const isAlreadyFav = favorites.includes(id);
     const optimistic = isAlreadyFav ? favorites.filter((x) => x !== id) : [...favorites, id];
     setFavorites(optimistic);
-    localStorage.setItem(FAV_KEY, JSON.stringify(optimistic));
     onFavoritesChange?.(optimistic);
 
     try {
@@ -169,7 +161,10 @@ export default function ServersTab({
         setFavorites(res.favorites);
         onFavoritesChange?.(res.favorites);
       }
+      notify?.(isAlreadyFav ? 'Убрано из избранного (сохранено в БД)' : 'Добавлено в избранное (сохранено в БД)', 'ok');
     } catch (err) {
+      setFavorites(favorites);
+      onFavoritesChange?.(favorites);
       notify?.(err.message, 'error');
     }
   };
