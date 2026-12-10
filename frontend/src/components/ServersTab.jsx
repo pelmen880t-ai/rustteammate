@@ -519,6 +519,13 @@ export default function ServersTab({
                         }
                         className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                       />
+                    ) : rm.generating ? (
+                      <div className="p-2 text-center flex flex-col items-center justify-center gap-1.5 text-amber-300">
+                        <RefreshCw className="w-5 h-5 animate-spin" />
+                        <span className="text-[11px] font-semibold leading-tight">
+                          Генерация карты...
+                        </span>
+                      </div>
                     ) : (
                       <div className="p-2 text-center flex flex-col items-center justify-center gap-1 text-muted">
                         <MapPinOff className="w-5 h-5 opacity-60" />
@@ -567,6 +574,12 @@ export default function ServersTab({
                             ? 'Community'
                             : 'Модовый'}
                         </span>
+
+                        {rm.isCustomMap && (
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-purple-500/20 border border-purple-400/40 text-purple-300">
+                            Custom Map
+                          </span>
+                        )}
 
                         {srv.wipeCycle && (
                           <span className="px-1.5 py-0.5 rounded-md text-[10px] bg-elevated border border-line text-muted">

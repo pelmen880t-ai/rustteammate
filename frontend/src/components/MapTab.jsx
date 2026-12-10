@@ -365,6 +365,15 @@ export default function MapTab({ state, focusedTarget, onClearFocus, onOpenServe
     setRulerPoints([]);
   }, [info?.id, seed, mapSize]);
 
+  // Автоматический опрос каждые 6 секунд, пока RustMaps генерирует свежую карту вайпа (generating=true)
+  useEffect(() => {
+    if (!rustMaps?.generating) return undefined;
+    const timer = setInterval(() => {
+      api('/map/refresh', { method: 'POST' }).catch(() => {});
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [rustMaps?.generating, info?.id]);
+
   // Синхронизация Fullscreen API браузера
   useEffect(() => {
     const onFsChange = () => {
@@ -855,6 +864,11 @@ export default function MapTab({ state, focusedTarget, onClearFocus, onOpenServe
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {rustMaps?.isCustomMap && (
+            <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-purple-500/20 text-purple-300 border border-purple-400/40">
+              Кастомная карта
+            </span>
+          )}
           <span className="text-xs font-mono text-muted">
             Размер: <b className="text-ink">{mapSize || '—'}</b> • Seed:{' '}
             <b className="text-ink">{seed !== null ? seed : '—'}</b>
@@ -871,6 +885,11 @@ export default function MapTab({ state, focusedTarget, onClearFocus, onOpenServe
               RustMaps.com
               <ExternalLink className="w-3.5 h-3.5 text-accent" />
             </a>
+          ) : rustMaps?.generating ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/15 border border-amber-400/40 text-amber-300">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              Генерируется...
+            </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-elevated border border-line text-muted">
               <MapPinOff className="w-3.5 h-3.5" />
@@ -1360,8 +1379,27 @@ export default function MapTab({ state, focusedTarget, onClearFocus, onOpenServe
                         })}
                     </div>
                   </div>
+                ) : rustMaps?.generating ? (
+                  /* Автоматическая генерация свежего сида на RustMaps */
+                  <div className="p-8 text-center flex flex-col items-center justify-center gap-3 max-w-md">
+                    <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-300">
+                      <RefreshCw className="w-10 h-10 animate-spin" />
+                    </div>
+                    <div className="text-base font-extrabold text-ink">
+                      Генерируем HD-карту на RustMaps...
+                    </div>
+                    <p className="text-xs text-muted">
+                      Этот сид только что отправлен на бесплатный рендер в RustMaps (обычно занимает 20–50 секунд). Карта загрузится автоматически — обновлять страницу не нужно.
+                    </p>
+                    {(mapSize || seed !== null) && (
+                      <div className="text-xs font-mono text-muted">
+                        {mapSize ? `Размер: ${mapSize}` : ''}{' '}
+                        {seed !== null ? `${mapSize ? '• ' : ''}Seed: ${seed}` : ''}
+                      </div>
+                    )}
+                  </div>
                 ) : (
-                  /* Заглушка «Карта недоступна» (никаких выдуманных ссылок) */
+                  /* Заглушка «Карта недоступна» (когда сервер использует закрытый файл со стороннего хостинга) */
                   <div className="p-8 text-center flex flex-col items-center justify-center gap-3 max-w-md">
                     <div className="p-4 rounded-2xl bg-card border border-line text-muted">
                       <MapPinOff className="w-10 h-10" />
@@ -1369,9 +1407,17 @@ export default function MapTab({ state, focusedTarget, onClearFocus, onOpenServe
                     <div className="text-base font-extrabold text-ink">Карта недоступна</div>
                     <p className="text-xs text-muted">
                       {!state.apiKeysStatus?.rustMapsKeyConfigured
-                        ? 'Укажите бесплатный RUSTMAPS_API_KEY во вкладке «Серверы» или в backend/.env, чтобы загружать HD / 5K интерактивные карты RustMaps.'
-                        : 'У этого сервера кастомная карта или она ещё не сгенерирована в базе RustMaps.'}
+                        ? 'Укажите бесплатный RUSTMAPS_API_KEY во вкладке «Серверы» или в Настройках, чтобы загружать HD / 5K интерактивные карты RustMaps.'
+                        : 'Сервер использует закрытый файл карты со стороннего хостинга или не отвечает по протоколу A2S_RULES.'}
                     </p>
+                    <button
+                      type="button"
+                      onClick={refreshMapData}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-elevated hover:border-accent border border-line text-ink transition"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Повторить опрос карты
+                    </button>
                     {(mapSize || seed !== null) && (
                       <div className="text-xs font-mono text-muted">
                         {mapSize ? `Размер: ${mapSize}` : ''}{' '}

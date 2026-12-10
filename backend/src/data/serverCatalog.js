@@ -10,7 +10,7 @@
  */
 
 const { queryServerRules, enrichServersWithA2s } = require('../services/a2sQuery');
-const { lookupRustMap, compactRustMap } = require('../services/rustMapsApi');
+const { resolveServerRustMap, compactRustMap } = require('../services/rustMapsApi');
 
 const STEAM_SERVER_LIST_URL = 'https://api.steampowered.com/IGameServersService/GetServerList/v1/';
 const FACEPUNCH_MANIFEST_URL =
@@ -367,19 +367,32 @@ async function fetchRustServers({
   const pageItems = filtered.slice(startIdx, startIdx + safePageSize);
   const hasMore = startIdx + safePageSize < filtered.length;
 
-  // Обогащаем текущую страницу реальными world.size / world.seed через UDP A2S_RULES
+  // Обогащаем текущую страницу реальными world.size / world.seed / level_url через UDP A2S_RULES
   await enrichServersWithA2s(pageItems, {
     concurrency: 12,
     maxCount: pageItems.length,
-    timeoutMs: 1300,
+    timeoutMs: 1700,
   });
 
-  // Если задан бесплатный RUSTMAPS_API_KEY — подтягиваем карты с RustMaps API v4
+  // Если задан бесплатный RUSTMAPS_API_KEY — подтягиваем как кастомные карты (по mapId из level_url),
+  // так и процедурные карты (по реальному сиду из level_url или world.size/world.seed)
   if (rustMapsApiKey && String(rustMapsApiKey).trim()) {
+    const genState = { remaining: 4 }; // ставим в очередь генерации до 4 действительно отсутствующих (404) процедурных сидов
     await Promise.all(
       pageItems.map(async (srv) => {
-        if (srv.mapSize && srv.seed !== null) {
-          const fullMap = await lookupRustMap(srv.mapSize, srv.seed, rustMapsApiKey);
+        if (srv.customMapId || srv.levelUrl || (srv.mapSize && srv.seed !== null)) {
+          const fullMap = await resolveServerRustMap({
+            size: srv.mapSize,
+            seed: srv.seed,
+            levelUrl: srv.levelUrl,
+            customMapId: srv.customMapId,
+            urlSize: srv.urlSize,
+            urlSeed: srv.urlSeed,
+            apiKey: rustMapsApiKey,
+            genBudget: genState,
+          });
+          if (fullMap.size) srv.mapSize = fullMap.size;
+          if (fullMap.seed !== null && fullMap.seed !== undefined) srv.seed = fullMap.seed;
           srv.rustMaps = compactRustMap(fullMap);
         }
       })
@@ -445,24 +458,41 @@ async function fetchRustServerDetails(idOrServer, { steamApiKey = '', rustMapsAp
     }
   }
 
-  // Прямой опрос A2S_RULES для получения/проверки world.size и world.seed
+  // Прямой опрос A2S_RULES для получения world.size, world.seed и level_url (с mapId кастомной карты)
   if (srv.ip && srv.portQuery) {
-    const rules = await queryServerRules(srv.ip, srv.portQuery, { timeoutMs: 2200 });
+    const rules = await queryServerRules(srv.ip, srv.portQuery, { timeoutMs: 2400 });
     if (rules) {
       if (rules.size) srv.mapSize = rules.size;
+      else if (rules.urlSize) srv.mapSize = rules.urlSize;
       if (rules.seed !== null) srv.seed = rules.seed;
       if (rules.headerImage) srv.headerImage = rules.headerImage;
       if (rules.serverUrl) srv.serverUrl = rules.serverUrl;
       if (rules.levelUrl) srv.levelUrl = rules.levelUrl;
+      if (rules.customMapId) srv.customMapId = rules.customMapId;
+      if (rules.urlSize) srv.urlSize = rules.urlSize;
+      if (rules.urlSeed !== null) srv.urlSeed = rules.urlSeed;
     }
   }
 
-  // Запрос полной интерактивной карты на RustMaps API v4 (включая rawImageUrl 5K, imageUrl, monuments, stats)
-  if (srv.mapSize && srv.seed !== null && rustMapsApiKey) {
-    srv.rustMaps = await lookupRustMap(srv.mapSize, srv.seed, rustMapsApiKey);
+  // Запрос полной интерактивной карты на RustMaps API v4 (кастомной по mapId ИЛИ процедурной по size/seed с автогенерацией)
+  if (rustMapsApiKey && (srv.customMapId || srv.levelUrl || (srv.mapSize && srv.seed !== null))) {
+    srv.rustMaps = await resolveServerRustMap({
+      size: srv.mapSize,
+      seed: srv.seed,
+      levelUrl: srv.levelUrl,
+      customMapId: srv.customMapId,
+      urlSize: srv.urlSize,
+      urlSeed: srv.urlSeed,
+      apiKey: rustMapsApiKey,
+      triggerGenerate: true,
+    });
+    if (srv.rustMaps.size) srv.mapSize = srv.rustMaps.size;
+    if (srv.rustMaps.seed !== null && srv.rustMaps.seed !== undefined) srv.seed = srv.rustMaps.seed;
   } else {
     srv.rustMaps = {
       available: false,
+      generating: false,
+      isCustomMap: false,
       thumbnailUrl: null,
       imageIconUrl: null,
       imageUrl: null,
